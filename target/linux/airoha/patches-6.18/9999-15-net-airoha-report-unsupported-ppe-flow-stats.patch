@@ -20,6 +20,11 @@ firmware simply has no support for the mailbox command.
 
 Signed-off-by: liujixings <liujixings@outlook.com>
 Signed-off-by: naoki66 <naoki66@qq.com>
+
+The helper is defined immediately after the includes so
+airoha_ppe_debugfs_foe_show() has a visible prototype. Defining it later
+in the file caused -Werror=implicit-function-declaration (and a later
+conflicting-types error) on linux-6.18.60.
 ---
 --- a/drivers/net/ethernet/airoha/airoha_npu.c
 +++ b/drivers/net/ethernet/airoha/airoha_npu.c
@@ -34,7 +39,36 @@ Signed-off-by: naoki66 <naoki66@qq.com>
  		u32 val[3];
 --- a/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
 +++ b/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
-@@ -167,11 +167,14 @@ static int airoha_ppe_debugfs_foe_show(struct seq_file *m, void *private,
+@@ -9,6 +9,28 @@
+ #include "airoha_regs.h"
+ #include "airoha_eth.h"
+ 
++
++/* The per-entry counters live in a DMA region the NPU fills while it
++ * forwards a flow. Without a mapped stats window nothing ever updates
++ * them, so every read returns zero: report that instead of a fake 0.
++ *
++ * Defined here, before airoha_ppe_debugfs_foe_show(), because that
++ * function calls it (C90 implicit declarations are errors in this
++ * kernel build).
++ */
++static bool airoha_ppe_flow_stats_available(struct airoha_ppe *ppe)
++{
++	struct airoha_npu *npu;
++	bool available;
++
++	rcu_read_lock();
++	npu = rcu_dereference(ppe->eth->npu);
++	available = npu && npu->stats;
++	rcu_read_unlock();
++
++	return available;
++}
++
+ static void airoha_debugfs_ppe_print_tuple(struct seq_file *m,
+ 					   void *src_addr, void *dest_addr,
+ 					   u16 *src_port, u16 *dest_port,
+@@ -166,11 +188,14 @@
  		*((__be32 *)h_source) = cpu_to_be32(l2->src_mac_hi);
  
  		seq_printf(m, " eth=%pM->%pM etype=%04x data=%08x"
@@ -53,31 +87,7 @@ Signed-off-by: naoki66 <naoki66@qq.com>
  	}
  
  	return 0;
-@@ -225,6 +228,23 @@ static int airoha_ppe_debugfs_config_show(struct seq_file *m, void *private)
- }
- DEFINE_SHOW_ATTRIBUTE(airoha_ppe_debugfs_config);
- 
-+/* The per-entry counters live in a DMA region the NPU fills while it
-+ * forwards a flow. Without a mapped stats window nothing ever updates
-+ * them, so every read returns zero: report that instead of a fake 0.
-+ */
-+static bool airoha_ppe_flow_stats_available(struct airoha_ppe *ppe)
-+{
-+	struct airoha_npu *npu;
-+	bool available;
-+
-+	rcu_read_lock();
-+	npu = rcu_dereference(ppe->eth->npu);
-+	available = npu && npu->stats;
-+	rcu_read_unlock();
-+
-+	return available;
-+}
-+
- static int airoha_ppe_debugfs_summary_show(struct seq_file *m, void *private)
- {
- 	static const char *const ppe_type_str[] = {
-@@ -256,11 +276,16 @@ static int airoha_ppe_debugfs_summary_show(struct seq_file *m, void *private)
+@@ -255,11 +280,16 @@
  	u32 entry_bound[ARRAY_SIZE(ppe_type_str)] = {};
  	struct airoha_ppe *ppe = m->private;
  	struct airoha_eth *eth = ppe->eth;
@@ -96,7 +106,7 @@ Signed-off-by: naoki66 <naoki66@qq.com>
  	total = airoha_ppe_get_total_num_entries(ppe);
  	for (i = 0; i < total; i++) {
  		struct airoha_foe_stats64 stats = {};
-@@ -294,6 +319,12 @@ static int airoha_ppe_debugfs_summary_show(struct seq_file *m, void *private)
+@@ -293,6 +323,12 @@
  	for (i = 0; i < ARRAY_SIZE(ppe_type_str); i++) {
  		if (!ppe_type_str[i])
  			continue;
