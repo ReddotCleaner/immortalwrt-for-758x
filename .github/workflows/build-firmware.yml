@@ -6,15 +6,16 @@ on:
       config_seed:
         description: 'Build config'
         required: true
-        default: '1710.config'
+        default: '040.config'
         type: choice
         options:
           - 1710.config
           - 2010.config
+          - 040.config
       release_type:
         description: 'Release Type'
         required: true
-        default: 'none'
+        default: 'release'
         type: choice
         options:
           - none
@@ -66,6 +67,7 @@ jobs:
           case '${{ inputs.config_seed }}' in
             1710.config) device_model=XR1710G ;;
             2010.config) device_model=XG2010G ;;
+            040.config) device_model=XG-040G-MD ;;
             *) echo "Unsupported config seed: ${{ inputs.config_seed }}" >&2; exit 1 ;;
           esac
           echo "device_model=$device_model" >> $GITHUB_OUTPUT
@@ -261,7 +263,7 @@ jobs:
         with:
           tag_name: ${{ format('{0}-{1}', steps.version.outputs.date, steps.version.outputs.repo_commit) }}
           target_commitish: ${{ steps.version.outputs.repo_commit_full }}
-          name: ${{ format('{0} - Gemtek {1} Build ({2})', steps.version.outputs.date, steps.version.outputs.device_model, steps.version.outputs.repo_commit) }}
+          name: ${{ format('{0} - {1} Build ({2})', steps.version.outputs.date, steps.version.outputs.device_model, steps.version.outputs.repo_commit) }}
           body: ${{ steps.release_body.outputs.body }}
           draft: false
           prerelease: ${{ github.event.inputs.release_type == 'prerelease' }}
